@@ -2,7 +2,149 @@ generator client {
   provider = "prisma-client"
   output = "../src/generated/prisma"
   moduleFormat = "cjs"
+  importFileExtension = ""
 }
 datasource db {
   provider = "postgresql"
+}
+enum CheckoutStatus {
+  DRAFT
+  PAYMENT_PENDING
+  COMPLETED
+  FAILED
+  EXPIRED
+}
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  VOIDED
+  ERROR
+}
+enum SubmissionStatus {
+  NOT_SENT
+  SUBMITTING
+  ACKNOWLEDGED
+  UNKNOWN
+}
+enum ReservationStatus {
+  RESERVED
+  CONFIRMED
+  RELEASED
+}
+enum DeliveryStatus {
+  CREATED
+  DISPATCHED
+  DELIVERED
+  CANCELLED
+}
+model Product {
+  id          String @id @default(uuid()) @db.Uuid
+  sku         String @unique
+  name        String
+  description String
+  imageUrl    String
+  priceCents  Int
+  currency    String @default("COP") @db.VarChar(3)
+  active      Boolean @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  inventory   Inventory?
+  checkouts   Checkout[]
+  transactions Transaction[]
+  reservations InventoryReservation[]
+}
+model Inventory {
+  productId String @id @db.Uuid
+  product Product @relation(fields: [productId], references: [id])
+  stock Int
+  reserved Int @default(0)
+  updatedAt DateTime @updatedAt
+}
+model Customer {
+  id String @id @default(uuid()) @db.Uuid
+  name String
+  email String
+  phone String
+  createdAt DateTime @default(now())
+  checkouts Checkout[]
+  transactions Transaction[]
+  deliveries Delivery[]
+}
+model Checkout {
+  id String @id @default(uuid()) @db.Uuid
+  sessionTokenHash String @unique
+  productId String @db.Uuid
+  product Product @relation(fields: [productId], references: [id])
+  customerId String? @db.Uuid
+  customer Customer? @relation(fields: [customerId], references: [id])
+  quantity Int @default(1)
+  status CheckoutStatus @default(DRAFT)
+  address String?
+  city String?
+  department String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  transactions Transaction[]
+  @@index([expiresAt, status])
+}
+model Transaction {
+  id String @id @default(uuid()) @db.Uuid
+  reference String @unique
+  providerId String? @unique
+  checkoutId String @db.Uuid
+  checkout Checkout @relation(fields: [checkoutId], references: [id])
+  customerId String @db.Uuid
+  customer Customer @relation(fields: [customerId], references: [id])
+  productId String @db.Uuid
+  product Product @relation(fields: [productId], references: [id])
+  productSku String
+  productName String
+  quantity Int
+  unitPriceCents Int
+  subtotalCents Int
+  baseFeeCents Int
+  deliveryFeeCents Int
+  totalCents Int
+  currency String @default("COP") @db.VarChar(3)
+  deliveryAddress String
+  deliveryCity String
+  deliveryDepartment String
+  idempotencyKey String
+  requestHash String
+  status PaymentStatus @default(PENDING)
+  submissionStatus SubmissionStatus @default(NOT_SENT)
+  errorCode String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  delivery Delivery?
+  reservation InventoryReservation?
+  @@unique([checkoutId, idempotencyKey])
+  @@index([status, updatedAt])
+}
+model InventoryReservation {
+  id String @id @default(uuid()) @db.Uuid
+  transactionId String @unique @db.Uuid
+  transaction Transaction @relation(fields: [transactionId], references: [id])
+  productId String @db.Uuid
+  product Product @relation(fields: [productId], references: [id])
+  quantity Int
+  status ReservationStatus @default(RESERVED)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([productId, status])
+}
+model Delivery {
+  id String @id @default(uuid()) @db.Uuid
+  transactionId String @unique @db.Uuid
+  transaction Transaction @relation(fields: [transactionId], references: [id])
+  customerId String @db.Uuid
+  customer Customer @relation(fields: [customerId], references: [id])
+  address String
+  city String
+  department String
+  status DeliveryStatus @default(CREATED)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
