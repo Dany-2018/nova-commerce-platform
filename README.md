@@ -174,7 +174,7 @@ The multi-stage Docker build packages the React static assets and compiled NestJ
 
 ## Known limitations and production evolution
 
-This is a Sandbox hiring exercise, not a production payment system. It intentionally supports one product unit per checkout. When a provider response is lost before its ID is persisted, the transaction stays pending/unknown; no blind payment retry is made. Automatic lookup by merchant reference, authenticated webhooks, reservation recovery, rate limiting, abuse prevention, PII retention/deletion, robust monitoring and a hardened session model are future work. Direct browser tokenization is used; PCI DSS compliance is not claimed. The free deployment may cold-start; AWS has not been deployed. See [architecture notes](docs/architecture/overview.md) for trade-offs.
+This is a Sandbox hiring exercise, not a production payment system. It intentionally supports one product unit per checkout. When a provider response is lost before its ID is persisted, the transaction stays pending/unknown; no blind payment retry is made. Automatic lookup by merchant reference, authenticated webhooks, reservation recovery, distributed rate limiting, abuse prevention, PII retention/deletion, robust monitoring and a hardened session model are future work. Direct browser tokenization is used; PCI DSS compliance is not claimed. The free deployment may cold-start; AWS has not been deployed. See [architecture notes](docs/architecture/overview.md) for trade-offs.
 
 ## Repository layout
 
@@ -192,3 +192,5 @@ docs/                        Architecture, API and testing notes
 Dockerfile                    Multi-stage build
 render.yaml                   Cloud Blueprint
 ```
+
+See [HTTP security verification](docs/testing/security.md) for the targeted HTTP checks, in-memory throttling and remaining limitations.

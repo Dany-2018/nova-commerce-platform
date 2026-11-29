@@ -6,10 +6,13 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
+import { permissionsPolicy, checkoutNoStore } from './shared/infrastructure/security-headers';
 import { AppModule } from './app.module';
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.use(helmet({ contentSecurityPolicy: { directives: { connectSrc: ["'self'", 'https://api-sandbox.co.uat.wompi.dev'] } } }));
+  app.use(permissionsPolicy);
+  app.use('/api/v1/checkouts', checkoutNoStore);
   // The deployed SPA and REST API share the same HTTPS origin.
   if (process.env.FRONTEND_DIST) {
     const directory = resolve(process.env.FRONTEND_DIST);
