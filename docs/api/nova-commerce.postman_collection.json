@@ -1,0 +1,9 @@
+{
+  "info": {"name":"NOVA Commerce | Public smoke tests","description":"Read-only requests. No payment credentials, customer data or live card details are included.","schema":"https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+  "variable":[{"key":"baseUrl","value":"https://nova-commerce-platform.onrender.com"}],
+  "item":[
+    {"name":"Health","request":{"method":"GET","url":"{{baseUrl}}/health"},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('Health is OK', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('ok'); });"]}}]},
+    {"name":"Catalog","request":{"method":"GET","url":"{{baseUrl}}/api/v1/products"},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('Catalog contains products with nonnegative stock', () => { pm.response.to.have.status(200); const products=pm.response.json(); pm.expect(products).to.be.an('array').that.is.not.empty; products.forEach(p=>pm.expect(p.availableStock).to.be.at.least(0)); });"]}}]},
+    {"name":"OpenAPI document","request":{"method":"GET","url":"{{baseUrl}}/docs-json"},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('OpenAPI document is available', () => { pm.response.to.have.status(200); pm.expect(pm.response.json()).to.have.property('openapi'); });"]}}]}
+  ]
+}
