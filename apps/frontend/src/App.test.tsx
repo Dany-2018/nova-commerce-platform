@@ -1,9 +1,11 @@
-import { render, screen } from '@testing-library/react';
-import { Provider } from 'react-redux';
-import App from './App';
-import { store } from './store';
-test('renders the initial catalog step from Redux', () => {
-  render(<Provider store={store}><App /></Provider>);
-  expect(screen.getByRole('heading', { name: 'NOVA Commerce' })).toBeInTheDocument();
-  expect(screen.getByText('Current step: catalog')).toBeInTheDocument();
-});
+import {render,screen,waitFor,fireEvent} from '@testing-library/react';
+import {Provider} from 'react-redux';
+import App from './App';import {makeStore,actions} from './store';import {api,saveSession,type Checkout,type Product} from './commerce';
+const p:Product={id:'p',sku:'s',name:'NOVA Sound Pro',description:'Headphones',imageUrl:'/products/sound-pro.webp',priceCents:34990000,currency:'COP',availableStock:12};
+const c:Checkout={id:'id',productId:'p',status:'DRAFT',quantity:1,expiresAt:'2099-01-01',customer:null,address:null,city:null,department:null,amounts:{subtotalCents:34990000,baseFeeCents:500000,deliveryFeeCents:1200000,totalCents:36690000,currency:'COP'}};
+beforeAll(()=>{HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','')};HTMLDialogElement.prototype.close=function(){this.removeAttribute('open')};});
+afterEach(()=>{jest.restoreAllMocks();sessionStorage.clear()});
+function mount(){const store=makeStore();render(<Provider store={store}><App/></Provider>);return store;}
+test('shows catalog and opens checkout',async()=>{jest.spyOn(api,'products').mockResolvedValue([p]);jest.spyOn(api,'create').mockResolvedValue({checkout:c,token:'a'.repeat(64)});mount();expect(screen.getByRole('heading',{name:'NOVA Commerce'})).toBeInTheDocument();await screen.findByText('NOVA Sound Pro');fireEvent.click(screen.getByRole('button',{name:/Pay with credit card/}));await screen.findByRole('heading',{name:'Payment & delivery'});expect(screen.getByLabelText('Card number')).toBeInTheDocument();fireEvent.click(screen.getByRole('button',{name:'Close checkout'}));await waitFor(()=>expect(screen.queryByLabelText('Card number')).not.toBeInTheDocument());});
+test('recovers approved transaction on reload',async()=>{jest.spyOn(api,'products').mockResolvedValue([p]);saveSession({id:'id',token:'a'.repeat(64)});jest.spyOn(api,'get').mockResolvedValue({...c,transaction:{...c.amounts,reference:'ref',status:'APPROVED',providerId:'pid',submissionStatus:'ACKNOWLEDGED',deliveryCreated:true}});mount();await screen.findByRole('heading',{name:'Payment approved'});expect(screen.getByText('Created')).toBeInTheDocument();fireEvent.click(screen.getByRole('button',{name:'Return to products'}));await waitFor(()=>expect(screen.queryByRole('heading',{name:'Payment approved'})).not.toBeInTheDocument())});
+test('reducer tracks review, processing and reset',()=>{const s=makeStore();s.dispatch(actions.opened({session:{id:'id',token:'a'},checkout:c}));s.dispatch(actions.review(c));expect(s.getState().checkout.step).toBe('summary');s.dispatch(actions.step('processing'));expect(s.getState().checkout.step).toBe('processing');s.dispatch(actions.reset());expect(s.getState().checkout.step).toBe('catalog')});
