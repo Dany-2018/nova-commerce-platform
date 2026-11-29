@@ -144,3 +144,26 @@ test('catalog failure with saved checkout blocks new payments and preserves sess
 test('Redux accepts result and clears it on reset',()=>{
   const store=makeStore();store.dispatch(actions.opened({session,checkout:draft}));store.dispatch(actions.result(approved));expect(store.getState().checkout.step).toBe('result');expect(store.getState().checkout.payment).toEqual(approved);store.dispatch(actions.reset());expect(store.getState().checkout.payment).toBeNull();
 });
+
+// UX regression: the same real form used in the payment flow.
+test('invalid delivery fields are described, focused and do not call summary',async()=>{
+  mount();await openCheckout();fillCard();change('Email','not-an-email');change('Phone','123');
+  fireEvent.click(screen.getByRole('button',{name:'Review order'}));
+  expect(await screen.findByRole('alert')).toHaveTextContent('highlighted fields');
+  expect(screen.getByLabelText('Email')).toHaveAccessibleDescription('Enter a valid email address.');
+  expect(screen.getByLabelText('Email')).toHaveFocus();
+  expect(screen.getByLabelText('Phone')).toHaveAttribute('aria-invalid','true');
+  expect(api.summary).not.toHaveBeenCalled();
+  change('Email',customer.email);change('Phone',customer.phone);
+  expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid','false');
+  fireEvent.click(screen.getByRole('button',{name:'Review order'}));
+  await screen.findByRole('heading',{name:'Review your order'});
+  expect(api.summary).toHaveBeenCalledWith(session,customer);
+});
+
+test('card field validation appears on blur without submitting',async()=>{
+  mount();await openCheckout();const input=screen.getByLabelText('Card number');
+  expect(input).toHaveAttribute('aria-invalid','false');fireEvent.blur(input);
+  expect(input).toHaveAttribute('aria-invalid','true');expect(input).toHaveAccessibleDescription('Enter a valid 16-digit card number.');
+  change('Card number','4242424242424242');expect(input).toHaveAttribute('aria-invalid','false');expect(api.summary).not.toHaveBeenCalled();
+});
