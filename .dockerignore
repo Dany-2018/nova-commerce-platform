@@ -1,0 +1,16 @@
+.git
+**/node_modules
+**/dist
+**/coverage
+**/.env
+**/.env.*
+**/src/generated/prisma
+**/*.log
+**/*.pdf
+**/*.pem
+**/*.key
+**/.DS_Store
+**/secrets
+**/test-results
+**/playwright-report
+nova-*.sh

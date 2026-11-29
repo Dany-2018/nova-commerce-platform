@@ -1,0 +1,61 @@
+name: Quality gates
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:cov
+      - run: npm audit --omit=dev --audit-level=high
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/backend
+    env:
+      DATABASE_URL: postgresql://postgres:ci-only@localhost:5432/nova_commerce
+      TEST_DATABASE_URL: postgresql://postgres:ci-only@localhost:5432/nova_commerce_test
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: nova_commerce_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/backend/package-lock.json
+      - run: npm ci
+      - run: npm run db:generate
+      - run: npm run build
+      - run: npm run test:cov
+      - run: npm audit --omit=dev --audit-level=high
+      - name: Apply migrations to isolated test database
+        run: DATABASE_URL="$TEST_DATABASE_URL" npm run db:migrate
+      - name: PostgreSQL consistency tests
+        run: NOVA_RUN_DB_TESTS=1 npm test -- --testPathPattern=prisma-checkout.integration.spec.ts
