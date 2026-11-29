@@ -1,0 +1,17 @@
+import { CheckoutUseCases } from './checkout.use-cases';
+import { CheckoutRepository, PaymentGateway } from '../domain/ports';
+import { PayInput } from '../domain/checkout';
+const input: PayInput = { cardToken:'fake-token', installments:1, expectedTotalCents:10000, idempotencyKey:'id', acceptanceToken:'terms', personalAuthToken:'personal', acceptedTerms:true, acceptedPersonalData:true };
+const charge = {id:'internal',reference:'ref',totalCents:10000,currency:'COP',email:'test@example.com'};
+const view = {reference:'ref',status:'PENDING',providerId:'provider'};
+function fixture() {
+  const repository = {create:jest.fn().mockResolvedValue({id:'checkout'}),get:jest.fn(),summary:jest.fn(),prepare:jest.fn().mockResolvedValue({charge,submit:true,view}),transaction:jest.fn().mockResolvedValue({charge,view}),finalize:jest.fn().mockResolvedValue({...view,status:'APPROVED'}),uncertain:jest.fn().mockResolvedValue({...view,submissionStatus:'UNKNOWN'})};
+  const gateway = {assertConfigured:jest.fn(),config:jest.fn(),submit:jest.fn().mockResolvedValue({status:'APPROVED'}),lookup:jest.fn().mockResolvedValue({status:'APPROVED'})};
+  return {repository,gateway,service:new CheckoutUseCases(repository as unknown as CheckoutRepository,gateway as unknown as PaymentGateway)};
+}
+test('creates protected checkout and delegates reads', async () => {const {service,repository,gateway}=fixture(); expect((await service.create('product')).token).toHaveLength(64); await service.get('id','token'); await service.summary('id','token',{name:'a',email:'b',phone:'c',address:'d',city:'e',department:'f'}); await service.config(); expect(repository.get).toHaveBeenCalled(); expect(repository.summary).toHaveBeenCalled(); expect(gateway.config).toHaveBeenCalled();});
+test('reserves before submitting and finalizes', async () => {const {service,repository,gateway}=fixture(); expect((await service.pay('id','token',input)).status).toBe('APPROVED'); expect(repository.prepare.mock.invocationCallOrder[0]).toBeLessThan(gateway.submit.mock.invocationCallOrder[0]); expect(repository.finalize).toHaveBeenCalled();});
+test('rejects missing consent before reservation', async () => {const {service,repository}=fixture(); await expect(service.pay('id','token',{...input,acceptedTerms:false})).rejects.toThrow('CONSENT_REQUIRED'); expect(repository.prepare).not.toHaveBeenCalled();});
+test('does not resubmit duplicates', async () => {const {service,repository,gateway}=fixture(); repository.prepare.mockResolvedValue({charge,submit:false,view}); expect(await service.pay('id','token',input)).toEqual(view); expect(gateway.submit).not.toHaveBeenCalled();});
+test('keeps ambiguous payments pending', async () => {const {service,repository,gateway}=fixture(); gateway.submit.mockRejectedValue(new Error('timeout')); expect((await service.pay('id','token',input)).submissionStatus).toBe('UNKNOWN'); expect(repository.uncertain).toHaveBeenCalledWith(charge);});
+test('reconciles only a pending payment with a provider id', async () => {const {service,repository,gateway}=fixture(); expect((await service.reconcile('id','token','ref')).status).toBe('APPROVED'); expect(await service.status('id','token','ref')).toEqual(view); gateway.lookup.mockRejectedValue(new Error()); expect(await service.reconcile('id','token','ref')).toEqual(view); repository.transaction.mockResolvedValue({charge,view:{...view,providerId:null}}); await service.reconcile('id','token','ref'); expect(gateway.lookup).toHaveBeenCalledTimes(2);});

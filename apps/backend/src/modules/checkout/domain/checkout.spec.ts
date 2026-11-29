@@ -1,0 +1,6 @@
+import { calculateAmounts, newToken, sha256, validatePayment, PayInput, fingerprint } from './checkout';
+const input: PayInput = { cardToken:'fake-token', installments:1, expectedTotalCents: 2000000, idempotencyKey:'id', acceptanceToken:'terms', personalAuthToken:'personal', acceptedTerms:true, acceptedPersonalData:true };
+test('calculates integer fees in COP cents', () => expect(calculateAmounts(1000000, 1, 'COP')).toEqual({ok:true,value:{subtotalCents:1000000,baseFeeCents:500000,deliveryFeeCents:1200000,totalCents:2700000,currency:'COP'}}));
+test.each<[number, number, string]>([[0,1,'COP'], [1.5,1,'COP'], [100,0,'COP'], [100,2,'COP'], [100,1,'USD'], [2147483647,1,'COP']])('rejects invalid amounts', (p,q,c) => expect(calculateAmounts(p,q,c)).toEqual({ok:false,error:'INVALID_AMOUNT'}));
+test('requires both consent flags', () => { expect(validatePayment(input).ok).toBe(true); expect(validatePayment({...input,acceptedTerms:false}).ok).toBe(false); expect(validatePayment({...input,acceptedPersonalData:false}).ok).toBe(false); });
+test('generates distinct tokens and deterministic fingerprints', () => { const a=newToken(); expect(a).toMatch(/^[a-f0-9]{64}$/); expect(newToken()).not.toBe(a); expect(sha256(a)).not.toBe(a); expect(fingerprint(input)).toBe(fingerprint({...input})); expect(fingerprint({...input,installments:2})).not.toBe(fingerprint(input)); });
