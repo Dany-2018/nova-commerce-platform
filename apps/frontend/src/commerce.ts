@@ -12,13 +12,38 @@ export const money=(cents:number)=>new Intl.NumberFormat('es-CO',{style:'currenc
 export const digits=(v:string)=>v.replace(/\D/g,'');
 export const brand=(v:string)=>/^4/.test(digits(v))?'VISA':/^(5[1-5]|2[2-7])/.test(digits(v))?'Mastercard':'Card';
 export function luhn(v:string){const n=digits(v);return n.length===16 && [...n].reverse().reduce((s,c,i)=>{let x=Number(c)*(i%2?2:1);return s+(x>9?x-9:x)},0)%10===0;}
-export function validCard(c:Card,now=new Date()) {const n=digits(c.number),m=Number(c.month),y=2000+Number(c.year);return luhn(n)&&c.holder.trim().length>=2&&/^\d{2}$/.test(c.month)&&m>=1&&m<=12&&/^\d{2}$/.test(c.year)&&(y>now.getFullYear()||(y===now.getFullYear()&&m>=now.getMonth()+1))&&/^\d{3}$/.test(c.cvc)&&Number.isInteger(c.installments)&&c.installments>=1&&c.installments<=36;}
+export function validCard(c:Card,now=new Date()) {const n=digits(c.number),m=Number(c.month),y=2000+Number(c.year);return luhn(n)&&c.holder.trim().length>=5&&c.holder.trim().length<=100&&/^\d{2}$/.test(c.month)&&m>=1&&m<=12&&/^\d{2}$/.test(c.year)&&(y>now.getFullYear()||(y===now.getFullYear()&&m>=now.getMonth()+1))&&/^\d{3}$/.test(c.cvc)&&Number.isInteger(c.installments)&&c.installments>=1&&c.installments<=36;}
 export const isTestCard=(n:string)=>['4242424242424242','4111111111111111'].includes(digits(n));
 export function fromCheckout(c:Checkout):Customer {return {...blankCustomer,...c.customer,address:c.address??'',city:c.city??'',department:c.department??''};}
 export class ApiError extends Error {constructor(readonly status:number,readonly code:string){super(code)}}
 async function request<T>(path:string,method='GET',session?:Session,body?:unknown):Promise<T>{const response=await fetch('/api/v1'+path,{method,cache:'no-store',headers:{...(session?{'x-checkout-token':session.token}:{}),...(body!==undefined?{'Content-Type':'application/json'}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})}); const data=await response.json();if(!response.ok)throw new ApiError(response.status,typeof data.code==='string'?data.code:'REQUEST_FAILED');return data as T;}
 export const api={products:()=>request<Product[]>('/products'),config:()=>request<Config>('/checkouts/payment-config'),create:(productId:string)=>request<{checkout:Checkout;token:string}>('/checkouts','POST',undefined,{productId}),get:(s:Session)=>request<Checkout>('/checkouts/'+s.id,'GET',s),summary:(s:Session,c:Customer)=>request<Checkout>('/checkouts/'+s.id+'/summary','POST',s,c),pay:(s:Session,body:unknown)=>request<Payment>('/checkouts/'+s.id+'/pay','POST',s,body),reconcile:(s:Session,p:Payment)=>request<Payment>('/checkouts/'+s.id+'/transactions/'+encodeURIComponent(p.reference)+'/reconcile','POST',s)};
-export async function tokenize(c:Card,config:Config):Promise<string>{if(config.baseUrl!=='https://api-sandbox.co.uat.wompi.dev/v1'||!config.publicKey.startsWith('pub_stagtest_')||!validCard(c)||!isTestCard(c.number))throw new Error('Use a supported fictional Sandbox card.');const response=await fetch(config.baseUrl+'/tokens/cards',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+config.publicKey,'Content-Type':'application/json'},body:JSON.stringify({number:digits(c.number),card_holder:c.holder.trim(),exp_month:c.month,exp_year:c.year,cvc:c.cvc}),signal:AbortSignal.timeout(15000)});if(!response.ok)throw new Error('Card tokenization failed (HTTP '+response.status+').');const json=await response.json();if(typeof json.data?.id!=='string'||!json.data.id)throw new Error('Invalid token response.');return json.data.id;}
+export type CardField = Exclude<keyof Card,'installments'>;
+export class TokenizationError extends Error {
+  constructor(readonly status:number,readonly fields:Partial<Record<CardField,string>>={}) {
+    super(Object.keys(fields).length?'Please correct the highlighted card details. No payment was submitted.':status===422?'The payment provider could not validate your card. Check the test card details and try again.':status===429?'Too many requests. Please wait before trying again.':'Card verification is temporarily unavailable. No payment was submitted.');
+    this.name='TokenizationError';
+  }
+}
+// Translate known field names into safe UI copy. Never render raw provider messages or card data.
+export function tokenizationError(status:number,payload:unknown):TokenizationError {
+  const fields:Partial<Record<CardField,string>>={};
+  const messages=(payload as {error?:{messages?:unknown}}|null)?.error?.messages;
+  if(status===422&&messages&&typeof messages==='object') {
+    const map:Record<string,[CardField,string]>={
+      card_holder:['holder','Enter a cardholder name (5–100 characters).'],
+      number:['number','Check the fictional card number.'],
+      exp_month:['month','Check the expiration month (01–12).'],
+      exp_year:['year','Check the expiration year (YY).'],
+      cvc:['cvc','Check the 3-digit security code.']
+    };
+    for(const [key,[field,message]] of Object.entries(map)) {
+      if(Object.prototype.hasOwnProperty.call(messages,key))fields[field]=message;
+    }
+  }
+  return new TokenizationError(status,fields);
+}
+export async function tokenize(c:Card,config:Config):Promise<string>{if(config.baseUrl!=='https://api-sandbox.co.uat.wompi.dev/v1'||!config.publicKey.startsWith('pub_stagtest_')||!validCard(c)||!isTestCard(c.number))throw new Error('Use a supported fictional Sandbox card.');const response=await fetch(config.baseUrl+'/tokens/cards',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+config.publicKey,'Content-Type':'application/json'},body:JSON.stringify({number:digits(c.number),card_holder:c.holder.trim(),exp_month:c.month,exp_year:c.year,cvc:c.cvc}),signal:AbortSignal.timeout(15000)});if(!response.ok){let body:unknown;try{body=await response.json();}catch{body=null;}throw tokenizationError(response.status,body);}const json=await response.json();if(typeof json.data?.id!=='string'||!json.data.id)throw new Error('Invalid token response.');return json.data.id;}
 const storageKey='nova.checkout.v1';
 export function loadSession():Session|null {try {const v=JSON.parse(sessionStorage.getItem(storageKey)||'null');return v&&typeof v.id==='string'&&typeof v.token==='string'&&/^[a-f0-9]{64}$/.test(v.token)?{id:v.id,token:v.token}:null;}catch{return null;}}
 export function saveSession(s:Session|null){try{if(s)sessionStorage.setItem(storageKey,JSON.stringify(s));else sessionStorage.removeItem(storageKey);}catch{/* Storage may be disabled; in-memory flow remains usable. */}}

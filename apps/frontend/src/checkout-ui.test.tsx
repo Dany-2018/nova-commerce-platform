@@ -14,3 +14,9 @@ test('normalizes only surrounding whitespace in delivery details',()=>expect(cle
 test('field has associated error and blur behavior',()=>{const blur=jest.fn();const {rerender}=render(<CheckoutField field="email" label="Email" error="Enter a valid email" onBlur={blur}><input/></CheckoutField>);const input=screen.getByLabelText('Email');expect(input).toHaveAttribute('aria-invalid','true');expect(input).toHaveAccessibleDescription('Enter a valid email');fireEvent.blur(input);expect(blur).toHaveBeenCalledTimes(1);rerender(<CheckoutField field="email" label="Email" onBlur={blur}><input/></CheckoutField>);expect(input).toHaveAttribute('aria-invalid','false');expect(screen.queryByText('Enter a valid email')).not.toBeInTheDocument();});
 test('card preview masks number and never renders CVC',()=>{const {container,rerender}=render(<CardPreview card={blankCard}/>);expect(container).toHaveTextContent('MM/YY');rerender(<CardPreview card={card}/>);expect(container).toHaveTextContent('VISA');expect(container).not.toHaveTextContent('4242 4242 4242 4242');expect(container).not.toHaveTextContent('123');rerender(<CardPreview card={{...card,number:'5555555555554444'}}/>);expect(container).toHaveTextContent('mastercard');});
 test.each(['details','summary','processing','result'] as const)('progress identifies current step: %s',step=>{const {container}=render(<CheckoutProgress step={step}/>);expect(container.querySelector('[aria-current="step"]')).toHaveTextContent(step==='details'?'Details':step==='summary'?'Review':'Result');});
+
+
+test('sandbox cardholder requires five trimmed characters',()=>{
+  for(const holder of ['AB','ABCD','  ABC  '])expect(validateDetails({...card,holder},customer,now).holder).toContain('5–100');
+  expect(validateDetails({...card,holder:'ABCDE'},customer,now).holder).toBeUndefined();
+});

@@ -8,3 +8,8 @@ dialog{width:min(660px,calc(100% - 24px));max-height:calc(100vh - 30px);max-heig
 @media(max-width:560px){.top{padding-block:16px}.hero{min-height:auto;padding:25px;gap:12px}.hero-meta{margin-top:16px;gap:10px}.hero-art img{max-height:155px}.trust-strip{gap:8px;padding:10px;font-size:10px}.trust-strip span{display:block}.trust-strip b{display:block}.section-head{margin-top:30px}.products{gap:10px}.product-info{padding:11px}.product-info button{font-size:12px;min-height:44px}dialog{width:100%;max-width:none;max-height:100dvh;margin:auto 0 0;border-radius:20px 20px 0 0}.checkout{padding:18px 16px max(18px,env(safe-area-inset-bottom))}.review-meta{grid-template-columns:1fr}.checkout-progress li{font-size:11px}.receipt{padding:13px}.receipt .total{font-size:18px}.card-preview{min-height:164px;padding:15px 18px}.fields{gap:8px}}
 @media(max-width:380px){.products{grid-template-columns:1fr}.fields:not(.three){grid-template-columns:1fr}.checkout-progress li{gap:4px}.checkout-progress li span{width:21px;height:21px}.hero-meta{display:block}.hero-meta span{display:block;margin:5px 0}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* Checkout recovery: keep the complete content reachable on short viewports. */
+dialog{scroll-padding-block:16px 24px}
+.checkout-field input,.checkout-field select{scroll-margin-block:16px}
+@media(max-height:740px){.checkout-actions{position:static;z-index:auto}.checkout{padding-block:18px}dialog{max-height:calc(100dvh - 20px)}}

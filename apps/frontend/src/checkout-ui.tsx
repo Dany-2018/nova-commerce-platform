@@ -10,7 +10,7 @@ export const cleanCustomer=(c:Customer):Customer=>({name:c.name.trim(),email:c.e
 export function validateDetails(card:Card,customer:Customer,now=new Date()):FieldErrors {
   const e:FieldErrors={};
   const c=cleanCustomer(customer);
-  if(card.holder.trim().length<2||card.holder.trim().length>100)e.holder='Enter a cardholder name (2–100 characters).';
+  if(card.holder.trim().length<5||card.holder.trim().length>100)e.holder='Enter a cardholder name (5–100 characters).';
   if(!luhn(card.number))e.number='Enter a valid 16-digit card number.';
   else if(!isTestCard(card.number))e.number='Only supported fictional Sandbox cards are accepted.';
   const month=Number(card.month),year=2000+Number(card.year);

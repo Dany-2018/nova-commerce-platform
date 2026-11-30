@@ -167,3 +167,22 @@ test('card field validation appears on blur without submitting',async()=>{
   expect(input).toHaveAttribute('aria-invalid','true');expect(input).toHaveAccessibleDescription('Enter a valid 16-digit card number.');
   change('Card number','4242424242424242');expect(input).toHaveAttribute('aria-invalid','false');expect(api.summary).not.toHaveBeenCalled();
 });
+
+
+test('short cardholder is blocked before summary and tokenization',async()=>{
+  mount();await openCheckout();fillCard();change('Cardholder','ABCD');
+  fireEvent.click(screen.getByRole('button',{name:'Review order'}));
+  expect(screen.getByLabelText('Cardholder')).toHaveAccessibleDescription('Enter a cardholder name (5–100 characters).');
+  expect(api.summary).not.toHaveBeenCalled();expect(commerce.tokenize).not.toHaveBeenCalled();
+});
+test('provider field error returns to details and can be corrected without creating a payment',async()=>{
+  jest.mocked(commerce.tokenize).mockRejectedValueOnce(new commerce.TokenizationError(422,{holder:'Enter a cardholder name (5–100 characters).'}));
+  mount();await review();fireEvent.click(confirm());
+  await screen.findByRole('heading',{name:'Payment & delivery'});
+  const holder=screen.getByLabelText('Cardholder');
+  expect(holder).toHaveAccessibleDescription('Enter a cardholder name (5–100 characters).');expect(holder).toHaveFocus();
+  expect(api.pay).not.toHaveBeenCalled();expect(screen.getByLabelText('Email')).toHaveValue(customer.email);
+  change('Cardholder','Demo Customer');expect(holder).toHaveAttribute('aria-invalid','false');
+  fireEvent.click(screen.getByRole('button',{name:'Review order'}));await screen.findByRole('heading',{name:'Review your order'});
+  fireEvent.click(confirm());await screen.findByRole('heading',{name:'Payment approved'});expect(api.pay).toHaveBeenCalledTimes(1);
+});
